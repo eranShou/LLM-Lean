@@ -209,14 +209,4 @@ theorem algB_decide (p : P) (x : V) (h : History P (Msg P V)) :
 
 end Sanity
 
-/-- **Goal** (Theorem 2 and the Proposition for Algorithm B, Section 4). If `4 t < n` and
-`d ≥ 3`, Algorithm B solves Byzantine broadcast against at most `t` Byzantine parties, and
-every honest party decides within `roundsB t d` rounds. -/
-theorem solves [Fintype P] [DecidableEq P] (s : P) (dflt : V) (t d : ℕ)
-    (hd : 3 ≤ d) (hn : 4 * t < Fintype.card P) :
-    Solves ⊤ (algB s dflt t d (roundsB t d)) (atMost t) (BB s) ∧
-      ∀ sc : Scenario P V (Msg P V),
-        TerminatesBy ⊤ (algB s dflt t d (roundsB t d)) sc (roundsB t d) := by
-  sorry
-
 end ShiftingGears.AlgorithmB

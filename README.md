@@ -1,15 +1,22 @@
 # LLM-Lean
 
-A Lean 4 proof of the exponential algorithm in Section 3 ("Exponential Information Gathering
-with Recursive Majority Voting") of
+Lean 4 proofs of two Byzantine broadcast algorithms from
 
 > A. Bar-Noy, D. Dolev, C. Dwork, H. R. Strong. *Shifting Gears: Changing Algorithms on the Fly
 > to Expedite Byzantine Agreement.* PODC 1987.
 
-The paper is in this repository as a PDF. The proof is complete: there is no `sorry`, and the
-main theorem depends only on Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
+* **The exponential algorithm** of Section 3 ("Exponential Information Gathering with Recursive
+  Majority Voting"), with `3t < n`, deciding after `t + 1` rounds.
+* **Algorithm B** of Section 4: the exponential algorithm with fault discovery, fault masking
+  and repeated shifting, with `4t < n`.
 
-## The result
+The paper is in this repository as a PDF. Both proofs are complete: there is no `sorry`, and
+both main theorems depend only on Lean's standard axioms (`propext`, `Classical.choice`,
+`Quot.sound`).
+
+## The exponential algorithm (Section 3)
+
+### The result
 
 ```lean
 theorem solves [Fintype P] [DecidableEq P] (s : P) (dflt : V) (t : ℕ)
@@ -28,9 +35,9 @@ Byzantine parties. The theorem has two parts:
 * **Termination** (`TerminatesBy … (t + 1)`): in every run, every honest party decides within
   `t + 1` rounds. In fact every party decides exactly at round `t + 1`.
 
-## The model comes from formal_podc
+### The model comes from formal_podc
 
-The model and the problem statement come from
+The model and the problem statement, for both algorithms, come from
 [formal_podc](https://github.com/vasnesterov/formal_podc), and are not defined here.
 formal_podc brings in a CSLib fork (`vasnesterov/cslib`, branch `podc`) with its synchronous
 Byzantine model `Cslib.Byzantine.LockStep`, and Mathlib:
@@ -45,7 +52,7 @@ Byzantine model `Cslib.Byzantine.LockStep`, and Mathlib:
 Mathlib's complete graph `⊤` has no loops, so a party never receives its own messages. For its
 own vertex, a party uses its own stored value, as the paper intends.
 
-## The algorithm
+### The algorithm
 
 Only the algorithm is defined here (`ShiftingGears/Exponential.lean`):
 
@@ -60,7 +67,7 @@ Only the algorithm is defined here (`ShiftingGears/Exponential.lean`):
   strict majority of its children's values, or `dflt` if there is no strict majority.
 * `eig s dflt t` is the resulting `Protocol`.
 
-## The proof
+### The proof
 
 The proof follows the paper. `reduced p α` is the value party `p` computes for vertex `α`, and
 `α` is *common* when all honest parties compute the same reduced value for it.
@@ -91,6 +98,89 @@ The proof follows the paper. `reduced p α` is the value party `p` computes for 
    * Validity: the Correctness Lemma at the root `[s]`.
    * Termination: `status_eq`.
 
+## Algorithm B (Section 4)
+
+### The result
+
+```lean
+theorem solves [Fintype P] [DecidableEq P] (s : P) (dflt : V) (t d : ℕ)
+    (hd : 3 ≤ d) (ht : 1 ≤ t) (hn : 4 * t < Fintype.card P) :
+    Solves ⊤ (algB s dflt t d (roundsB t d)) (atMost t) (BB s) ∧
+      ∀ sc : Scenario P V (Msg P V),
+        TerminatesBy ⊤ (algB s dflt t d (roundsB t d)) sc (roundsB t d)
+```
+
+With `t ≥ 1`, `4t < n` and `d ≥ 3`, Algorithm B solves Byzantine broadcast against at most `t`
+Byzantine parties, and every honest party decides within `roundsB t d = (d − 1)x + y + 2`
+rounds, where `t − 1 = (d − 2)x + y` and `y < d − 2`. This is the round count of the paper's
+proof of the Proposition for Algorithm B. (Section 4 also states `⌈(t+1)/d⌉(d+1)` rounds, which
+does not match that proof.)
+
+The paper assumes `t ≥ 1` (Section 2), and the theorem needs it: for `t = 0` and `n = 1` the
+root has no children at the decision round, so the decision is the default value.
+
+### The algorithm
+
+Algorithm B is defined in `ShiftingGears/AlgorithmB.lean`. It reuses the tree, the messages and
+`resolve` of the exponential algorithm. Each processor `p` also keeps a set `L_p` of processors
+it has discovered to be faulty. In each round:
+
+1. **Gathering** (`fill`): as in the exponential algorithm.
+2. **Fault discovery** (`Suspicious`, `discovered`): `b ∉ L_p` is added to `L_p` if, at some
+   internal vertex `αb` whose children are filled, there is no majority value, or there is one
+   but other values are stored at more than `t − |L_p|` children not in `L_p`.
+3. **Fault masking**: values received from processors in `L_p` are replaced by the default.
+4. **Shifting** (`Shift_1^d`): when the paths reach `d` vertices, `p` reduces its tree to the
+   root's reduced value and continues as if round 1 had just ended. `height` gives the length
+   of the paths after each round. For `d = 4` it shifts after rounds 4, 7, 10, 13, as in
+   Figure 4 of the paper.
+
+After `roundsB t d` rounds, `p` decides the reduced value of the root of its current tree.
+
+The paper leaves some details open. The choices made here are listed at the top of
+`AlgorithmB.lean`:
+
+* Values from processors already in `L_p` are masked when stored. Values that newly discovered
+  processors sent in the same round are masked as well.
+* In each round, every internal vertex whose children are filled is checked, against `L_p` as
+  it was at the start of the round.
+* `L_p` is kept across shifts.
+
+### The proof
+
+The proof (`ShiftingGears/AlgorithmBProof.lean`) follows the paper's proof sketch, in three
+layers.
+
+1. **A family of trees.** These lemmas hold for any trees `T p` whose honest labels pass values
+   on correctly (`ChildRel`), so they apply to every block:
+   * `abs_correctness`: the Correctness Lemma.
+   * `abs_persist`: the Persistence Lemma, at any vertex.
+   * `abs_frontier`: the Frontier Lemma.
+   * `not_suspicious`: the test of the Fault Discovery Rule never fails at an honest label.
+   * `abs_hidden`: Corollary 1 of the Hidden Fault Lemma. If a vertex whose labels are all
+     faulty passes the test for some honest processor, it is common. This is where `n > 4t` is
+     needed.
+2. **The invariant of a run** (`Inv`, `inv_all`). Up to the decision round, for honest `p` and
+   `q`:
+   * `p` discovers only faulty processors;
+   * `p` stores at `α ++ [q]` what `q` stores at `α`;
+   * with an honest source, every root holds the source's input.
+
+   The three facts are proved together by induction on rounds. An honest source is never
+   discovered in a later block only because the honest roots agree there.
+3. **Counting.**
+   * `block_bad`: if the root is not common at the end of a block, the source is faulty and
+     some path to a leaf has only faulty labels. None of them was detected at the start of the
+     block, since its vertices would then be masked and common. All its internal labels are
+     detected during the block, by Corollary 1.
+   * `final_common`: if the honest roots ever agree at the start of a block, they agree in
+     every later block. Otherwise each of the `x` full blocks detects `d − 2` new faults other
+     than the source, and the last block's path adds `y + 1` more, plus the source. That makes
+     `(d − 2)x + y + 2 = t + 1` faulty parties, which is impossible. So the root is common at the
+     decision round.
+   * `solves`: agreement from `final_common`, validity from `abs_persist`, and termination
+     from `status_eq`.
+
 ## Building
 
 You need [elan](https://github.com/leanprover/elan). The toolchain (`leanprover/lean4:v4.35.0-rc3`)
@@ -101,11 +191,13 @@ lake exe cache get   # download prebuilt Mathlib
 lake build
 ```
 
-To check the axioms, run `#print axioms ShiftingGears.Exponential.solves` in a file that
-imports `ShiftingGears`.
+To check the axioms, run `#print axioms ShiftingGears.Exponential.solves` and
+`#print axioms ShiftingGears.AlgorithmB.solves` in a file that imports `ShiftingGears`.
 
 ## Files
 
-* `ShiftingGears/Exponential.lean`: the algorithm and the whole proof.
+* `ShiftingGears/Exponential.lean`: the exponential algorithm and its proof.
+* `ShiftingGears/AlgorithmB.lean`: the definitions of Algorithm B.
+* `ShiftingGears/AlgorithmBProof.lean`: the proof for Algorithm B.
 * `ShiftingGears.lean`: the library root.
 * `lakefile.toml`, `lake-manifest.json`, `lean-toolchain`: the build setup.
