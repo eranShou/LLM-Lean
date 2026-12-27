@@ -3,3 +3,4 @@ import ShiftingGears.AlgorithmB
 import ShiftingGears.AlgorithmBProof
 import ShiftingGears.AlgorithmA
 import ShiftingGears.AlgorithmAProof
+import ShiftingGears.AlgorithmC
