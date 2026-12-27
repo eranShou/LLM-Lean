@@ -180,12 +180,6 @@ theorem treeAt_child (hrel : sc.Reliable) {r : ℕ} {p q : P} {α : List P} (hq 
     simp [tree, treeRev, hv, hqp, getElem?_hist ⊤ (eig s dflt t) sc hr p, claimed,
       deliver_honest ⊤ (eig s dflt t) sc hrel hq hadj, eig_send, send]
 
-/-- If the source is honest, then from round 1 on every party stores its input at the root. -/
-theorem treeAt_root (hrel : sc.Reliable) {r : ℕ} (p : P) (hs : s ∉ sc.byz) (hr : 0 < r) :
-    treeAt s dflt t sc r p [s] = sc.input s := by
-  have h := treeAt_child s dflt t sc hrel (α := []) (p := p) hs (by simp [IsVertex]) hr
-  simpa [treeAt, tree, treeRev] using h
-
 /-- Honest or not, every party decides at the end of round `t + 1`, and not before. -/
 theorem status_eq (r : ℕ) (p : P) :
     status ⊤ (eig s dflt t) sc r p =
