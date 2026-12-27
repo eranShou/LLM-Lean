@@ -1,0 +1,13 @@
+name = "shifting-gears"
+version = "0.1.0"
+defaultTargets = ["ShiftingGears"]
+
+# Formalizations of PODC papers. It brings in the CSLib fork (vasnesterov/cslib, branch `podc`)
+# with the synchronous Byzantine model `Cslib.Byzantine.LockStep`, and Mathlib.
+[[require]]
+name = "podc"
+git = "https://github.com/vasnesterov/formal_podc.git"
+rev = "067048890e27b00e151bf750875ba11745c3af8f"
+
+[[lean_lib]]
+name = "ShiftingGears"
