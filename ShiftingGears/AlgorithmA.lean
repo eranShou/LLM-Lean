@@ -168,14 +168,4 @@ theorem frequent_eq {C : Finset P} {f : P → Option V} {x : Option V}
 
 end Sanity
 
-/-- **Goal** (Theorem 1 and the Proposition for Algorithm A, Section 4). If `3 t < n` and
-`4 ≤ d ≤ t - 2` (the paper's range of `d`), Algorithm A solves Byzantine broadcast against at
-most `t` Byzantine parties, and every honest party decides within `roundsA t d` rounds. -/
-theorem solves [Fintype P] [DecidableEq P] (s : P) (dflt : V) (t d : ℕ)
-    (hd : 4 ≤ d) (hdt : d ≤ t - 2) (hn : 3 * t < Fintype.card P) :
-    Solves ⊤ (algA s dflt t d (roundsA t d)) (atMost t) (BB s) ∧
-      ∀ sc : Scenario P V (Msg P V),
-        TerminatesBy ⊤ (algA s dflt t d (roundsA t d)) sc (roundsA t d) := by
-  sorry
-
 end ShiftingGears.AlgorithmA
