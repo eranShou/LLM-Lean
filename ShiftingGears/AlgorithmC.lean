@@ -225,14 +225,4 @@ theorem resolveC_compress (tr : List P → V) :
 
 end Sanity
 
-/-- **Goal** (Theorem 3 and the Proposition for Algorithm C, Section 4, with the bounds of its
-proof sketch). If `4 t < n` and `2 (t + (t - 1)²) < n`, Algorithm C solves Byzantine broadcast
-against at most `t` Byzantine parties, and every honest party decides within `t + 1` rounds. -/
-theorem solves [Fintype P] [DecidableEq P] (s : P) (dflt : V) (t : ℕ)
-    (h4 : 4 * t < Fintype.card P) (h2 : 2 * (t + (t - 1) ^ 2) < Fintype.card P) :
-    Solves ⊤ (algC s dflt t (roundsC t)) (atMost t) (BB s) ∧
-      ∀ sc : Scenario P V (Msg P V),
-        TerminatesBy ⊤ (algC s dflt t (roundsC t)) sc (roundsC t) := by
-  sorry
-
 end ShiftingGears.AlgorithmC

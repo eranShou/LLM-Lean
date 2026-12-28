@@ -1,6 +1,6 @@
 # LLM-Lean
 
-Lean 4 proofs of three Byzantine broadcast algorithms from
+Lean 4 proofs of four Byzantine broadcast algorithms from
 
 > A. Bar-Noy, D. Dolev, C. Dwork, H. R. Strong. *Shifting Gears: Changing Algorithms on the Fly
 > to Expedite Byzantine Agreement.* PODC 1987.
@@ -11,9 +11,11 @@ Lean 4 proofs of three Byzantine broadcast algorithms from
   and repeated shifting, with `4t < n`.
 * **Algorithm A** of Section 4: like Algorithm B, but with the reduction `resolve'` and fault
   discovery during reduction, with the optimal resilience `3t < n`.
+* **Algorithm C** of Section 4 (from Dolev, Reischuk and Strong): a tree with repetitions and
+  repeated shifting back to round 2, deciding after `t + 1` rounds with `O(n)`-value messages.
 
-The paper is in this repository as a PDF. All three proofs are complete: there is no `sorry`,
-and the three main theorems depend only on Lean's standard axioms (`propext`,
+The paper is in this repository as a PDF. All four proofs are complete: there is no `sorry`,
+and the four main theorems depend only on Lean's standard axioms (`propext`,
 `Classical.choice`, `Quot.sound`).
 
 ## The exponential algorithm (Section 3)
@@ -39,7 +41,7 @@ Byzantine parties. The theorem has two parts:
 
 ### The model comes from formal_podc
 
-The model and the problem statement, for all three algorithms, come from
+The model and the problem statement, for all four algorithms, come from
 [formal_podc](https://github.com/vasnesterov/formal_podc), and are not defined here.
 formal_podc brings in a CSLib fork (`vasnesterov/cslib`, branch `podc`) with its synchronous
 Byzantine model `Cslib.Byzantine.LockStep`, and Mathlib:
@@ -253,6 +255,80 @@ Algorithm B.
    * `solves`: agreement from `final_common`, validity from `abs_persist'`, and termination
      from `status_eq`.
 
+## Algorithm C (Section 4)
+
+### The result
+
+```lean
+theorem solves [Fintype P] [DecidableEq P] (s : P) (dflt : V) (t : ℕ)
+    (h4 : 4 * t < Fintype.card P) (h2 : 2 * (t + (t - 1) ^ 2) < Fintype.card P) :
+    Solves ⊤ (algC s dflt t (roundsC t)) (atMost t) (BB s) ∧
+      ∀ sc : Scenario P V (Msg P V),
+        TerminatesBy ⊤ (algC s dflt t (roundsC t)) sc (roundsC t)
+```
+
+With `4t < n` and `2(t + (t − 1)²) < n`, Algorithm C solves Byzantine broadcast against at most
+`t` Byzantine parties, and every honest party decides at round `roundsC t = t + 1`.
+
+These are the bounds used by the paper's proof sketch: "`n − 2t` is a majority of the `n`
+processors", and "at least `n − t − (t − 1)²` correct processors" form a majority. Theorem 3 of
+the paper states the weaker bound `n > 2t² − 3t + 2`. That bound alone is not enough for these
+definitions: with `t = 2` and `n = 5`, a faulty source and one other faulty processor can make
+two correct processors decide differently after 3 rounds without being discovered. This
+counterexample was worked out by hand, not checked in Lean.
+
+### The algorithm
+
+Algorithm C is defined in `ShiftingGears/AlgorithmC.lean`. It reuses the messages and the
+majority vote of the exponential algorithm, and the state of Algorithm B.
+
+* **The tree with repetitions** (`IsVertexC`): a vertex is any sequence of labels starting with
+  the source, so every internal vertex has `n` children. Only the levels `[s]`, `[s, x]` and
+  `[s, x, y]` are used.
+* **Rounds** (`heightC`): rounds 1 and 2 fill the root and its children. Every later round
+  fills the leaves and is followed by `Shift_2^3`, back to the end of round 2.
+* **Fault discovery and masking** (`SuspiciousC`, `discoveredC`, `fill`): as in Algorithm B,
+  over all `n` children, on the tree before reordering.
+* **The shift** (`reorder`, `compress`): reorder the leaves, `tree(spq) ← tree(sqp)`
+  (Figure 5), so that the subtree at `sq` holds what `q` sent; then keep the majority values
+  of the root and of its children (Figure 6). The new value at `sq` is the majority of what `q`
+  sent (`compress_child`).
+* **Messages:** round 1, the source's input; round 2, each processor's value at `[s]`; later
+  rounds, each processor's `n` values at the vertices `[s, x]`.
+* **The decision**, after `t + 1` rounds, is the reduced value of the root.
+
+The choices made where the paper is not explicit are listed at the top of `AlgorithmC.lean`.
+They are those of Algorithm B.
+
+### The proof
+
+The proof (`ShiftingGears/AlgorithmCProof.lean`) follows the paper's proof sketch.
+
+1. **The entries of the tree.** After round 2, and after each shift, a processor's value at
+   `[s, q]` is determined by what `q` sent (`col_two`, `col_succ`), or is the default if `q` is
+   masked (`col_masked`). So the honest parties agree on the entries of the honest parties
+   (`col_common`).
+2. **The invariant of a run** (`Inv`, `inv_all`). Honest parties discover only faulty parties
+   (`newFaulty_byz`), and with an honest source, every honest party holds the source's input at
+   the vertex of every honest party.
+3. **Weak agreement** (`Weak`): more than `n / 2` honest parties at whose vertices all honest
+   parties hold the same value `v`. It persists through each shift (`weak_le`), and at the
+   decision round every honest party decides `v` (`decide_of_weak`).
+4. **Agreement with a faulty source**, in three cases:
+   * `weak_two`: if some party does not discover the source in round 2, its test shows that
+     at least `n − 2t` honest parties had the same value after round 1. That is a majority
+     since `4t < n`, so there is weak agreement.
+   * `weak_of_no_new`: if some later round detects no new fault, every undetected fault passed
+     the test at its vertex for some honest party. So the rows of at most `(t − 1)²` honest
+     parties differ from a common row. The others form a majority since
+     `2(t + (t − 1)²) < n`, so there is weak agreement.
+   * `all_detected`, `rows_eq`: otherwise every round detects a new fault, so all faults are
+     detected and masked by round `t + 1`, and the honest parties' rows are identical.
+5. **`solves`.**
+   * Validity: weak agreement on the source's input after round 2.
+   * Agreement: the three cases above.
+   * Termination: `status_eq`.
+
 ## Building
 
 You need [elan](https://github.com/leanprover/elan). The toolchain (`leanprover/lean4:v4.35.0-rc3`)
@@ -264,8 +340,8 @@ lake build
 ```
 
 To check the axioms, run `#print axioms ShiftingGears.Exponential.solves`,
-`#print axioms ShiftingGears.AlgorithmB.solves` and `#print axioms ShiftingGears.AlgorithmA.solves`
-in a file that imports `ShiftingGears`.
+`#print axioms ShiftingGears.AlgorithmB.solves`, `#print axioms ShiftingGears.AlgorithmA.solves`
+and `#print axioms ShiftingGears.AlgorithmC.solves` in a file that imports `ShiftingGears`.
 
 ## Files
 
@@ -274,5 +350,7 @@ in a file that imports `ShiftingGears`.
 * `ShiftingGears/AlgorithmBProof.lean`: the proof for Algorithm B.
 * `ShiftingGears/AlgorithmA.lean`: the definitions of Algorithm A.
 * `ShiftingGears/AlgorithmAProof.lean`: the proof for Algorithm A.
+* `ShiftingGears/AlgorithmC.lean`: the definitions of Algorithm C.
+* `ShiftingGears/AlgorithmCProof.lean`: the proof for Algorithm C.
 * `ShiftingGears.lean`: the library root.
 * `lakefile.toml`, `lake-manifest.json`, `lean-toolchain`: the build setup.
