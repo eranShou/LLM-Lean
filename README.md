@@ -277,7 +277,7 @@ processors", and "at least `n − t − (t − 1)²` correct processors" form a 
 the paper states the weaker bound `n > 2t² − 3t + 2`. That bound alone is not enough for these
 definitions: with `t = 2` and `n = 5`, a faulty source and one other faulty processor can make
 two correct processors decide differently after 3 rounds without being discovered. This
-counterexample was worked out by hand, not checked in Lean.
+counterexample is proved in Lean (see below).
 
 ### The algorithm
 
@@ -330,6 +330,35 @@ The proof (`ShiftingGears/AlgorithmCProof.lean`) follows the paper's proof sketc
    * Validity: weak agreement on the source's input after round 2.
    * Agreement: the three cases above.
    * Termination: `status_eq`.
+
+### Theorem 3's bound is not enough
+
+`ShiftingGears/AlgorithmCCounterexample.lean` proves that the bound printed in Theorem 3 does not
+suffice for these definitions:
+
+```lean
+theorem theorem3_bound_insufficient :
+    2 * 2 ^ 2 - 3 * 2 + 2 < Fintype.card (Fin 5) ∧
+      ¬ Solves ⊤ (algC (0 : Fin 5) false 2 (roundsC 2)) (atMost 2) (BB (0 : Fin 5))
+```
+
+With `t = 2` and `n = 5`, `n > 2t² − 3t + 2 = 4`, but Algorithm C with binary values, deciding
+after 3 rounds, does not solve Byzantine broadcast. In the run `sc`, the source `0` and
+processor `1` are faulty. In every round they tell processors `2` and `3` "true" for every
+vertex, and tell processor `4` "false".
+
+1. **No fault is ever discovered** (`not_suspicious`, `faulty_eq`). Five binary values always
+   have a majority, and at most `2 = t − |L|` of them differ from it, so the test of the Fault
+   Discovery Rule never fails.
+2. **Round 1** (`root_one`): processors `2` and `3` hold `true` at the root, and `4` holds
+   `false`.
+3. **Round 2** (`row_two`): the rows of `2` and `3` are `(T, T, T, T, F)`, with majority `T`;
+   the row of `4` is `(F, F, T, T, F)`, with majority `F`.
+4. **Round 3 and the shift** (`row_three`): the same rows appear again, so processor `2`
+   decides `true` and processor `4` decides `false` (`decides_lie`). Agreement fails.
+
+The proof reuses the lemmas of `AlgorithmCProof.lean`, with one new lemma, `fill_byz`, for what
+a faulty processor's message delivers.
 
 ## The hybrid algorithm (Section 4, Main Theorem)
 
@@ -429,7 +458,9 @@ lake build
 To check the axioms, run `#print axioms ShiftingGears.Exponential.solves`,
 `#print axioms ShiftingGears.AlgorithmB.solves`, `#print axioms ShiftingGears.AlgorithmA.solves`,
 `#print axioms ShiftingGears.AlgorithmC.solves` and `#print axioms ShiftingGears.Hybrid.solves`
-in a file that imports `ShiftingGears`.
+in a file that imports `ShiftingGears`. The counterexample to Theorem 3's bound,
+`ShiftingGears.AlgorithmC.Counterexample.theorem3_bound_insufficient`, also depends only on these
+axioms.
 
 ## Files
 
@@ -440,6 +471,8 @@ in a file that imports `ShiftingGears`.
 * `ShiftingGears/AlgorithmAProof.lean`: the proof for Algorithm A.
 * `ShiftingGears/AlgorithmC.lean`: the definitions of Algorithm C.
 * `ShiftingGears/AlgorithmCProof.lean`: the proof for Algorithm C.
+* `ShiftingGears/AlgorithmCCounterexample.lean`: a run showing that Theorem 3's bound is not
+  enough.
 * `ShiftingGears/Hybrid.lean`: the definitions of the hybrid.
 * `ShiftingGears/HybridProof.lean`: the proof for the hybrid.
 * `ShiftingGears.lean`: the library root.

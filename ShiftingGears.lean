@@ -7,3 +7,4 @@ import ShiftingGears.AlgorithmC
 import ShiftingGears.AlgorithmCProof
 import ShiftingGears.Hybrid
 import ShiftingGears.HybridProof
+import ShiftingGears.AlgorithmCCounterexample
