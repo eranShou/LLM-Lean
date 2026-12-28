@@ -6,3 +6,4 @@ import ShiftingGears.AlgorithmAProof
 import ShiftingGears.AlgorithmC
 import ShiftingGears.AlgorithmCProof
 import ShiftingGears.Hybrid
+import ShiftingGears.HybridProof

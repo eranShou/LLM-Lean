@@ -1,6 +1,6 @@
 # LLM-Lean
 
-Lean 4 proofs of four Byzantine broadcast algorithms from
+Lean 4 proofs of five Byzantine broadcast algorithms from
 
 > A. Bar-Noy, D. Dolev, C. Dwork, H. R. Strong. *Shifting Gears: Changing Algorithms on the Fly
 > to Expedite Byzantine Agreement.* PODC 1987.
@@ -13,9 +13,11 @@ Lean 4 proofs of four Byzantine broadcast algorithms from
   discovery during reduction, with the optimal resilience `3t < n`.
 * **Algorithm C** of Section 4 (from Dolev, Reischuk and Strong): a tree with repetitions and
   repeated shifting back to round 2, deciding after `t + 1` rounds with `O(n)`-value messages.
+* **The hybrid** of Section 4 (Main Theorem): Algorithm A, then Algorithm B, then Algorithm C,
+  shifting between algorithms on the fly, with the optimal resilience `3t < n`.
 
-The paper is in this repository as a PDF. All four proofs are complete: there is no `sorry`,
-and the four main theorems depend only on Lean's standard axioms (`propext`,
+The paper is in this repository as a PDF. All five proofs are complete: there is no `sorry`,
+and the five main theorems depend only on Lean's standard axioms (`propext`,
 `Classical.choice`, `Quot.sound`).
 
 ## The exponential algorithm (Section 3)
@@ -41,7 +43,7 @@ Byzantine parties. The theorem has two parts:
 
 ### The model comes from formal_podc
 
-The model and the problem statement, for all four algorithms, come from
+The model and the problem statement, for all five algorithms, come from
 [formal_podc](https://github.com/vasnesterov/formal_podc), and are not defined here.
 formal_podc brings in a CSLib fork (`vasnesterov/cslib`, branch `podc`) with its synchronous
 Byzantine model `Cslib.Byzantine.LockStep`, and Mathlib:
@@ -329,6 +331,91 @@ The proof (`ShiftingGears/AlgorithmCProof.lean`) follows the paper's proof sketc
    * Agreement: the three cases above.
    * Termination: `status_eq`.
 
+## The hybrid algorithm (Section 4, Main Theorem)
+
+### The result
+
+```lean
+theorem solves [Fintype P] [DecidableEq P] (s : P) (dflt : V) (t d x y p c : ℕ)
+    (hn : 3 * t < Fintype.card P) (hd : 4 ≤ d) (hdt : d ≤ t - 2) (hy : y + 4 ≤ d)
+    (hB : 4 * t ≤ Fintype.card P + 2 * (x * (d - 3) + y))
+    (hC : 2 * (t + (t - detectedBound d x y p) ^ 2) < Fintype.card P)
+    (hc : t + 1 ≤ detectedBound d x y p + c) (hc1 : 1 ≤ c) :
+    Solves ⊤ (algH s dflt t d (roundsA' d x y) (roundsB' d p)
+        (roundsA' d x y + roundsB' d p + c)) (atMost t) (BB s) ∧
+      ∀ sc : Scenario P V (Msg P V),
+        TerminatesBy ⊤ (algH s dflt t d (roundsA' d x y) (roundsB' d p)
+          (roundsA' d x y + roundsB' d p + c)) sc (roundsA' d x y + roundsB' d p + c)
+```
+
+The hybrid runs Algorithm A for `a = 3 + x(d − 1) + y` rounds (with `y < d − 3`), then `p`
+blocks of Algorithm B (`b = p(d − 1)` rounds), then `c ≥ 1` rounds of Algorithm C. Let
+`k = x(d − 3) + y` and `m = k + p(d − 2)` (`detectedBound`). With `3t < n`, `4 ≤ d ≤ t − 2`
+and the three conditions below, it solves Byzantine broadcast against at most `t` Byzantine
+parties, and every honest party decides at round `a + b + c`:
+
+* `4t ≤ n + 2k`: once `k` faults are detected, the Hidden Fault Lemma holds in phase B, although
+  `n` may only be above `3t`.
+* `2(t + (t − m)²) < n`: the counting of Algorithm C works once `m` faults are detected.
+* `t + 1 ≤ m + c`: phase C is long enough to detect all remaining faults.
+
+For example, with `t = 20`, `n = 61` and `d = 5`, the hybrid decides after 37 rounds, where
+Algorithm A alone needs 39 (an example in `Hybrid.lean`).
+
+### The algorithm
+
+The hybrid is defined in `ShiftingGears/Hybrid.lean`. All three phases use the same state
+(`BState`): the set `L_p` of discovered processors and a tree. Each round calls the local step
+of its phase's algorithm (`AlgorithmA.step`, `AlgorithmB.step`, `AlgorithmC.step`), and `lvl`
+gives the length of the filled vertices after each round.
+
+1. **Phase A**, rounds `1, …, a`: Algorithm A, with a forced shift at the end of round `a`.
+   That shift is the end of round 1 of Algorithm B.
+2. **Phase B**, rounds `a + 1, …, a + b`: Algorithm B, with its own shifts.
+3. **Phase C**, from round `a + b + 1` on: Algorithm C, starting with its round 2. Every
+   processor sends its preferred value, then C's rounds follow, each ending with `Shift_2^3`.
+4. **The decision**, after round `a + b + c`, is that of Algorithm C: the majority of the values
+   at the vertices `[s, y]`.
+
+The choices made where the paper is not explicit are listed at the top of `Hybrid.lean`:
+
+* The paper's sketch also allows a partial block of B (`q < d − 2` rounds) before phase C.
+  It is not used here. If the honest parties do not agree at the start of such a block, its
+  root may still become common, so it yields neither agreement nor `q` new detections.
+* The fault counts `k` and `m` do not include the source. The paper adds it.
+
+### The proof
+
+The proof (`ShiftingGears/HybridProof.lean`) puts together the arguments of Algorithms A, B
+and C, reusing their lemmas about families of trees.
+
+1. **The invariant of a run** (`Inv`, `inv_all`). For honest `p` and `q`, after every round:
+   * `p` discovers only faulty parties, in every phase;
+   * in the phases A and B, `p` stores at `α ++ [q]` what `q` stores at `α`;
+   * with an honest source, the roots hold its input in the phases A and B, and every honest
+     party holds it at the vertex of every honest party in phase C.
+2. **Phase A** (`block_bad_A`, `phaseA`). As in `final_common` of Algorithm A: either the
+   honest parties agree on the root at the end of phase A (`RootAgree`), or at least `k` faults
+   other than the source are detected. Each full block detects `d − 3` new faults (Corollary 3),
+   and the last, shorter block, which ends with the forced shift, detects `y`.
+3. **Phase B** (`abs_hidden_gen`, `block_bad_B`, `phaseB`).
+   * `abs_hidden_gen` is Corollary 1 of the Hidden Fault Lemma with the discovered processors
+     counted: the test bounds the deviating children by `t − |L_p|`, so `4t < n + |γ| + 2|L_p|`
+     is enough. Once `k` faults are detected, `4t ≤ n + 2k` gives it.
+   * So either the honest parties agree on the root at the end of phase B, or each of the `p`
+     blocks detects `d − 2` new faults, `m` in all.
+4. **Phase C**, as for Algorithm C:
+   * `weak_first`: agreement on the root at the end of phase B gives weak agreement after C's
+     round 2.
+   * `weak_of_no_new`: with `m` faults detected, a round that detects no new fault leaves at
+     most `(t − m)²` honest rows differing from a common row, so there is weak agreement.
+   * `all_detected`, `rows_eq`: otherwise each of the `c − 1` later rounds detects a new fault.
+     That makes at least `m + c − 1 ≥ t` detected faults, so all faults are masked at the end.
+5. **`solves`.**
+   * Validity: the invariant at the decision round.
+   * Agreement: the cases above.
+   * Termination: `status_eq`.
+
 ## Building
 
 You need [elan](https://github.com/leanprover/elan). The toolchain (`leanprover/lean4:v4.35.0-rc3`)
@@ -340,8 +427,9 @@ lake build
 ```
 
 To check the axioms, run `#print axioms ShiftingGears.Exponential.solves`,
-`#print axioms ShiftingGears.AlgorithmB.solves`, `#print axioms ShiftingGears.AlgorithmA.solves`
-and `#print axioms ShiftingGears.AlgorithmC.solves` in a file that imports `ShiftingGears`.
+`#print axioms ShiftingGears.AlgorithmB.solves`, `#print axioms ShiftingGears.AlgorithmA.solves`,
+`#print axioms ShiftingGears.AlgorithmC.solves` and `#print axioms ShiftingGears.Hybrid.solves`
+in a file that imports `ShiftingGears`.
 
 ## Files
 
@@ -352,5 +440,7 @@ and `#print axioms ShiftingGears.AlgorithmC.solves` in a file that imports `Shif
 * `ShiftingGears/AlgorithmAProof.lean`: the proof for Algorithm A.
 * `ShiftingGears/AlgorithmC.lean`: the definitions of Algorithm C.
 * `ShiftingGears/AlgorithmCProof.lean`: the proof for Algorithm C.
+* `ShiftingGears/Hybrid.lean`: the definitions of the hybrid.
+* `ShiftingGears/HybridProof.lean`: the proof for the hybrid.
 * `ShiftingGears.lean`: the library root.
 * `lakefile.toml`, `lake-manifest.json`, `lean-toolchain`: the build setup.

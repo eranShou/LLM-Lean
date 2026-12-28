@@ -40,8 +40,8 @@ those of the tree with repetitions (`IsVertexC`).
 ## Choices where the paper is not explicit
 
 * **When the phases end.** The paper's proof sketch takes `⌊t_A / 2⌋ = x (d - 3) + y` with
-  `y < d - 3`, runs A for `3 + x (d - 1) + y` rounds, then B. The goal below takes the same A
-  phase. Phase B runs `p` full blocks of `d - 1` rounds, `b = p (d - 1)`. Then the first round
+  `y < d - 3`, runs A for `3 + x (d - 1) + y` rounds, then B. The theorem `solves` (in `HybridProof`)
+  takes the same A phase. Phase B runs `p` full blocks of `d - 1` rounds, `b = p (d - 1)`. Then the first round
   of phase C is also the first round of a block of B, in which every processor sends its
   preferred value; the source sends its own as well, as in C's round 2.
 * **No partial block of B.** The paper's sketch also allows `q < d - 2` further rounds of B
@@ -50,7 +50,7 @@ those of the tree with repetitions (`IsVertexC`).
   still become common, and then neither a persistent value for C nor `q` new detections
   follow. With `q = 0` the number of rounds is the paper's
   `4 + (x + p) (d - 1) + y + q + t_A - m`.
-* **The number of faults detected.** The goal counts the faults detected below the root: at
+* **The number of faults detected.** `solves` counts the faults detected below the root: at
   least `x (d - 3) + y` in phase A and `d - 2` per block in phase B (`m`). The paper adds the
   source. Here the source is not needed in phase B, whose tree has no repetitions, and is
   counted as undetected in phase C.
@@ -177,24 +177,5 @@ theorem step_lastA (p : P) (st : BState P V) (ib : Option (Inbox P (Msg P V))) (
   simp [step, show a - 1 < a by omega, show a - 1 + 1 = a by omega]
 
 end Sanity
-
-/-- **Goal** (Main Theorem, Section 4, with the phases of its proof sketch). Let `3 t < n` and
-`4 ≤ d ≤ t - 2`. Phase A has `3 + x (d - 1) + y` rounds, with `y < d - 3`; phase B has `p`
-blocks; phase C has `c ≥ 1` rounds. Let `k = x (d - 3) + y` and `m = k + p (d - 2)` be the
-faults detected after phases A and B if no persistent value is reached. If `4 t ≤ n + 2 k` (the
-Hidden Fault Lemma holds in phase B), `2 (t + (t - m)²) < n` (the counting of Algorithm C
-holds in phase C) and `t + 1 ≤ m + c`, the hybrid solves Byzantine broadcast against at most
-`t` Byzantine parties, and every honest party decides within `a + b + c` rounds. -/
-theorem solves [Fintype P] [DecidableEq P] (s : P) (dflt : V) (t d x y p c : ℕ)
-    (hn : 3 * t < Fintype.card P) (hd : 4 ≤ d) (hdt : d ≤ t - 2) (hy : y + 4 ≤ d)
-    (hB : 4 * t ≤ Fintype.card P + 2 * (x * (d - 3) + y))
-    (hC : 2 * (t + (t - detectedBound d x y p) ^ 2) < Fintype.card P)
-    (hc : t + 1 ≤ detectedBound d x y p + c) (hc1 : 1 ≤ c) :
-    Solves ⊤ (algH s dflt t d (roundsA' d x y) (roundsB' d p)
-        (roundsA' d x y + roundsB' d p + c)) (atMost t) (BB s) ∧
-      ∀ sc : Scenario P V (Msg P V),
-        TerminatesBy ⊤ (algH s dflt t d (roundsA' d x y) (roundsB' d p)
-          (roundsA' d x y + roundsB' d p + c)) sc (roundsA' d x y + roundsB' d p + c) := by
-  sorry
 
 end ShiftingGears.Hybrid
